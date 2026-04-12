@@ -1,0 +1,6 @@
+@echo off
+echo Installing dependencies...
+call npm install || call pnpm install
+echo Starting development server...
+call npm run dev || call pnpm dev
+pause
