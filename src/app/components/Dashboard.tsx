@@ -1,25 +1,16 @@
 import { MapPin, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
+import { Team, Mission } from "../types/core";
+import { TerrainMap } from "../types/area";
+
+// Leaflet & React Leaflet integration
+import { MapContainer, TileLayer, Polygon } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
 interface DashboardProps {
   operationName: string;
   teams: Team[];
-}
-
-interface Mission {
-  id: string;
-  name: string;
-  priority: 'High' | 'Medium' | 'Low';
-  status: string;
-}
-
-interface Team {
-  id: string;
-  name: string;
-  leader: string;
-  rank: string;
-  status: 'Active' | 'Standby' | 'Deployed' | 'Compromised';
-  vehicle: string;
-  assignedMission: string;
+  terrain: TerrainMap;
+  onNavigateToMap: () => void;
 }
 
 const missions: Mission[] = [
@@ -47,9 +38,21 @@ const getStatusColor = (status: string) => {
   }
 };
 
-export function Dashboard({ operationName, teams }: DashboardProps) {
+const dashboardStyles = `
+  .dashboard-map-preview .leaflet-control-container {
+    display: none !important;
+  }
+  .dashboard-map-preview {
+    filter: mix-blend-mode(luminosity);
+  }
+`;
+
+export function Dashboard({ operationName, teams, terrain, onNavigateToMap }: DashboardProps) {
+  const centerPosition: [number, number] = [terrain.centerLat, terrain.centerLng];
+
   return (
     <div className="flex-1 overflow-y-auto">
+      <style>{dashboardStyles}</style>
       <div className="p-8 max-w-7xl">
         {/* Operation Header */}
         <div className="mb-8">
@@ -59,21 +62,61 @@ export function Dashboard({ operationName, teams }: DashboardProps) {
           </p>
         </div>
 
-        {/* Map Preview Section */}
+        {/* Map Preview Section - Live OSM Dark Tile Overlay */}
         <div 
-          className="mb-8 bg-card border-2 border-border rounded overflow-hidden cursor-pointer hover:border-accent transition-colors group"
-          onClick={() => alert('Opening Map & Planning...')}
+          className="mb-8 bg-[#050906] border-2 border-border rounded overflow-hidden relative group h-64 shadow-2xl dashboard-map-preview"
         >
-          <div className="h-64 bg-muted/30 flex items-center justify-center relative">
-            <div className="absolute inset-0 opacity-10" 
-              style={{
-                backgroundImage: `repeating-linear-gradient(0deg, transparent, transparent 35px, #4A5D3F 35px, #4A5D3F 36px),
-                                  repeating-linear-gradient(90deg, transparent, transparent 35px, #4A5D3F 35px, #4A5D3F 36px)`
-              }}
-            ></div>
-            <div className="text-center z-10">
-              <MapPin className="w-12 h-12 text-accent mx-auto mb-3 group-hover:scale-110 transition-transform" />
-              <p className="text-lg uppercase tracking-wide">Click to Open Map & Planning</p>
+          {/* Live OpenStreetMap container */}
+          <MapContainer
+            center={centerPosition}
+            zoom={10}
+            className="w-full h-full opacity-60"
+            zoomControl={false}
+            scrollWheelZoom={false}
+            doubleClickZoom={false}
+            dragging={false}
+            boxZoom={false}
+          >
+            <TileLayer 
+              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+              attribution='&copy; OpenStreetMap'
+            />
+            {terrain.polygonCoordinates.length > 0 && (
+              <Polygon 
+                positions={terrain.polygonCoordinates}
+                pathOptions={{ fillColor: "none", color: "#B89C6B", weight: 2.5, dashArray: "6, 4" }}
+              />
+            )}
+          </MapContainer>
+
+          {/* Radar Circles and Crosshair */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+            {/* Concentric rings */}
+            <div className="absolute w-32 h-32 rounded-full border border-white/10 animate-pulse"></div>
+            <div className="absolute w-64 h-64 rounded-full border border-white/5"></div>
+            
+            {/* Center blip */}
+            <div className="absolute w-2.5 h-2.5 bg-accent rounded-full shadow-[0_0_8px_rgba(255,255,255,0.8)] flex items-center justify-center">
+              <div className="w-full h-full bg-accent rounded-full animate-ping"></div>
+            </div>
+
+            {/* Tactical Grid axes */}
+            <div className="absolute w-full h-[1px] bg-white/5 border-dashed"></div>
+            <div className="absolute h-full w-[1px] bg-white/5 border-dashed"></div>
+            
+            {/* Grid Coordinates Label */}
+            <div className="absolute top-2 left-4 text-[9px] text-muted-foreground/30 font-mono">LAT: {terrain.centerLat.toFixed(4)} N / LNG: {terrain.centerLng.toFixed(4)} E</div>
+            <div className="absolute bottom-2 right-4 text-[9px] text-muted-foreground/30 font-mono">SYS-STATUS: LIVE TELEMETRY</div>
+          </div>
+          
+          <div 
+            onClick={onNavigateToMap}
+            className="absolute inset-0 z-20 bg-background/30 hover:bg-background/10 transition-all duration-300 cursor-pointer flex items-center justify-center"
+          >
+            <div className="bg-[#102317]/95 border-2 border-accent/50 p-5 rounded-sm text-center shadow-2xl backdrop-blur transition-all group-hover:scale-105">
+              <MapPin className="w-8 h-8 text-accent mx-auto mb-2" />
+              <p className="text-sm uppercase tracking-widest font-bold text-accent">Access Command Map</p>
+              <p className="text-[10px] text-muted-foreground uppercase mt-1">Satellite Bypass Mode Active</p>
             </div>
           </div>
         </div>

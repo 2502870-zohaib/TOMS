@@ -7,10 +7,35 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Vite / React Build Output
+dist/
+dist-ssr/
+build/
+out/
+
+# Electron Build Output
+dist_electron/
+release/
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.zip
+
+# Environment Variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*
 
 # Editor directories and files
 .vscode/*
@@ -23,18 +48,15 @@ dist-ssr
 *.sln
 *.sw?
 
-# Next.js / Vite build output
-.svelte-kit
-.next/
-out/
-build
-
-# Env files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Typescript
+# TypeScript
 *.tsbuildinfo
+
+# Caches
+.eslintcache
+.stylelintcache
+.npm/
+.yarn/
+
+# Local Data / Scratch
+*.local
+artillery_search.txt

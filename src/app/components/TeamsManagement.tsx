@@ -1,22 +1,7 @@
 import { useState } from 'react';
 import { Eye, Edit2, Trash2, Plus, Users, Search, Shield, Activity, Wrench, AlertTriangle } from 'lucide-react';
 
-interface Team {
-  id: string;
-  name: string;
-  leader: string;
-  rank: string;
-  status: 'Active' | 'Standby' | 'Deployed' | 'Compromised' | 'Maintenance';
-  vehicle: string;
-  assignedMission: string;
-  category: 'Friendly' | 'Enemy';
-  branch: 'Infantry' | 'Armored' | 'Artillery' | 'Air Support' | 'Recon' | 'Engineering' | 'Logistics';
-  secondaryType: string;
-  vehicleCategory: 'Air Vehicle' | 'Helicopter' | 'Ground Light Vehicle' | 'Ground Heavy Vehicle';
-  vehicleName: string;
-  vehicleCount: number;
-  teamSize: number;
-}
+import { Team } from "../types/core";
 
 interface TeamsManagementProps {
   onViewTeam: (teamId: string) => void;

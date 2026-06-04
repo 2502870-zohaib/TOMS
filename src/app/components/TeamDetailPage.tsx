@@ -8,65 +8,9 @@ import {
   Target,
   AlertCircle,
 } from "lucide-react";
+import { infantryVehicleSpecs, tankSpecs } from "../constants";
 
-interface Personnel {
-  id: string;
-  personnelId: string;
-  name: string;
-  rank: string;
-  roleType: string;
-  specialization: string;
-  status: "Active" | "Injured" | "Missing";
-  assignedTo?: string;
-  assignedRole?: string;
-}
-
-interface VehicleConfig {
-  id: string;
-  type: string;
-  category: string;
-  name: string;
-  crew: {
-    [key: string]: string;
-  };
-  troopSlots: string[];
-}
-
-interface Team {
-  id: string;
-  name: string;
-  leader: string;
-  rank: string;
-  status:
-    | "Active"
-    | "Standby"
-    | "Deployed"
-    | "Compromised"
-    | "Maintenance";
-  vehicle: string;
-  assignedMission: string;
-  category: "Friendly" | "Enemy";
-  branch:
-    | "Infantry"
-    | "Armored"
-    | "Artillery"
-    | "Air Support"
-    | "Recon"
-    | "Engineering"
-    | "Logistics";
-  secondaryType: string;
-  vehicleCategory:
-    | "Air Vehicle"
-    | "Helicopter"
-    | "Ground Light Vehicle"
-    | "Ground Heavy Vehicle";
-  vehicleName: string;
-  vehicleCount: number;
-  teamSize: number;
-  personnel?: Personnel[];
-  vehicleConfigs?: VehicleConfig[];
-  secondInCommand?: string;
-}
+import { Personnel, VehicleConfig, Team } from "../types/core";
 
 interface TeamDetailPageProps {
   onBack: () => void;
@@ -124,49 +68,8 @@ export function TeamDetailPage({ onBack, team }: TeamDetailPageProps) {
     ) || [];
   };
 
-  // Infantry Vehicle Specs for display
-  const infantryVehicleSpecs: any = {
-    "M113 APC": { troops: 13, speed: "66 km/h", range: "480 km" },
-    "APC Talha": { troops: 13, speed: "65 km/h", range: "480 km" },
-    "APC Saad": { troops: 13, speed: "65 km/h", range: "500 km" },
-    "BTR-70": { troops: 10, speed: "80 km/h", range: "600 km" },
-    Truck: { troops: 22, speed: "80 km/h", range: "700 km" },
-    "Toyota Hilux Military": { troops: 8, speed: "110 km/h", range: "800 km" },
-    Pickup: { troops: 5, speed: "110 km/h", range: "800 km" },
-  };
 
-  const tankSpecs: any = {
-    "Al-Khalid": {
-      mainGun: "125mm",
-      enginePower: "1200 HP",
-      maxSpeed: "72 km/h",
-      crewCapacity: 3,
-    },
-    "Al-Khalid I": {
-      mainGun: "125mm",
-      enginePower: "1200 HP",
-      maxSpeed: "70 km/h",
-      crewCapacity: 3,
-    },
-    "VT-4 (Al-Haider)": {
-      mainGun: "125mm",
-      enginePower: "1300 HP",
-      maxSpeed: "70 km/h",
-      crewCapacity: 3,
-    },
-    "T-80UD": {
-      mainGun: "125mm",
-      enginePower: "1000 HP",
-      maxSpeed: "70 km/h",
-      crewCapacity: 3,
-    },
-    "Al-Zarrar": {
-      mainGun: "125mm",
-      enginePower: "1000 HP",
-      maxSpeed: "65 km/h",
-      crewCapacity: 4,
-    },
-  };
+
 
   return (
     <div className="flex-1 overflow-y-auto bg-background">

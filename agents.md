@@ -228,3 +228,37 @@ Alternatively, via terminal:
 ### Troubleshooting
 - **Missing modules / Vite errors:** Delete `node_modules` and run `npm install` again. Ensure `react`, `react-dom`, and `vite` are present in `package.json`.
 - **"command not found: vite"**: Ensure your global execution path allows NPM scripts, or simply run `npx vite`.
+
+## Artillery Structured Command System (Extended)
+A secondary logic layer has been added to the Artillery branch to support structured configurations mirroring the complexity of Armored units.
+- **Goal:** Regiment → Battery → Gun configuration.
+- **Mode Isolation:** The `isStructuredArtilleryMode` state cleanly separates the Manual/Legacy and Structured logic blocks to prevent validation collision.
+- **Constraints:** Battery 0 gives max 2 standalone guns. Battery 1+ gives `batteries * 3` guns. Regiment command gun unlocks at 2+ batteries and is excluded from the sequential battery distribution calculations.
+- **Personnel Rank Assignments**: Regiment command targets Lt Colonel. Battery commands target Major. Stand-alone first gun (0 batteries) targets Captain. Regular guns target JCO.
+
+## Codebase Refactor & Modularization (Enhanced Rules)
+
+### Refactor Strategy Details
+- **Architectural Shift:** Move monolithic components to a modular layout separating Types (`src/app/types`), Constants (`src/app/constants`), Logic (`src/app/logic`), Hooks (`src/app/hooks`), and pure UI (`src/app/components/features`).
+- **Atomic Execution:** Operations MUST occur one concern at a time without batching large monolithic moves. We prioritize system stability over cleanliness.
+- **Compatibility Layer Requirement:** During logic migrations, existing working code must remain active parallel to the new code until the replacement logic validates successfully.
+
+### Extraction Safety Rules
+- **No Full File Rewrites:** Files (especially `AddNewTeam.tsx`) cannot be fully rewritten in a single step.
+- **Strict No Side-Effect Policy:** No extraction step is allowed to introduce new runtime side effects (no new APIs, no added timers).
+- **Hooks vs Logic Rules:** 
+  - Pure computations move to `logic/`.
+  - React State dependent logic moves to `hooks/`.
+- **Component Splitting Rules:** Break components exclusively based on distinct UI responsibility/Input-Output contracts, not strictly to arbitrarily lower line count.
+
+### Dependency Mapping Rules
+Before any phase execution, explicitly map and verify:
+- All variable scopes
+- All prop dependencies
+- All state dependencies
+- Event handlers and side effects
+
+### Rollback Guidelines
+- Every structural and refactor change MUST be independently reversible.
+- If the compiler fails, the prior step must be reverted immediately.
+- If runtime behavior breaks, revert the last change immediately instead of pushing fixes onto an unstable state.

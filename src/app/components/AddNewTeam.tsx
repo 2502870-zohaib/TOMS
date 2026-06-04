@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
   Shield,
@@ -7,396 +7,63 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-interface Personnel {
-  id: string;
-  personnelId: string;
-  name: string;
-  rank: string;
-  roleType: string;
-  specialization: string;
-  status: "Active" | "Injured" | "Missing";
-  assignedTo?: string; // Asset ID or 'on-foot'
-  assignedRole?: string; // Role in vehicle
-  specialRole?: string; // For Armored: Regiment Commander, Squadron X Commander, Troop X Commander
-}
-
-interface VehicleConfig {
-  id: string;
-  type: string;
-  category: string;
-  name: string;
-  crew: {
-    [key: string]: string; // role: personnelId
-  };
-  troopSlots: string[]; // array of personnel IDs in troop compartment
-}
+import { Personnel, VehicleConfig } from "../types/core";
 
 interface AddNewTeamProps {
   onBack: () => void;
   onSaveTeam: (team: any) => void;
   existingTeams: any[];
+  teamToEdit?: any;
 }
 
-// Pakistan Army Full Rank List
-const pakistanRanks = {
-  commissioned: [
-    "Second Lieutenant",
-    "Lieutenant",
-    "Captain",
-    "Major",
-    "Lieutenant Colonel",
-    "Colonel",
-    "Brigadier",
-    "Major General",
-    "Lieutenant General",
-    "General",
-  ],
-  jco: ["Subedar Major", "Subedar", "Naib Subedar"],
-  nco: ["Havaldar", "Naik", "Lance Naik", "Sepoy"],
-};
+import {
+  pakistanRanks,
+  allRanks,
+  missions,
+  infantryVehicleSpecs,
+  tankSpecs,
+  airForceRanks,
+  jetSpecs,
+  jetFamilies,
+  helicopterSpecs,
+  helicopterFamilies,
+  artillerySpecs
+} from "../constants";
+import { 
+  calculateArmoredTotalTanks, 
+  calculateArmoredTotalPersonnel, 
+  getMaxTroopsForSquadrons 
+} from "../logic/armored";
+import { 
+  calculateMaxAllowedGuns, 
+  calculateRequiresCommandGun, 
+  distributeGunsToBatteries, 
+  calculateStructuredArtilleryTotalPersonnel 
+} from "../logic/artillery";
+import { ManpowerSection } from "./features/ManpowerSection";
+import { useArmoredGeneration, useArtilleryGeneration } from "../hooks";
 
-const allRanks = [
-  ...pakistanRanks.commissioned,
-  ...pakistanRanks.jco,
-  ...pakistanRanks.nco,
-];
 
-// Missions
-const missions = [
-  "Border Surveillance",
-  "Mountain Patrol",
-  "Urban Recon Sweep",
-  "Counter Terror Operation",
-  "Base Defense",
-  "Coastal Security",
-  "Air Superiority",
-  "Close Air Support",
-  "Artillery Support",
-  "Supply Line Protection",
-];
 
-// Infantry Vehicle Specs
-const infantryVehicleSpecs: any = {
-  // Mechanized
-  "M113 APC": {
-    driver: true,
-    commander: true,
-    gunner: false,
-    troops: 13,
-    speed: "66 km/h",
-    range: "480 km",
-  },
-  "APC Talha": {
-    driver: true,
-    commander: true,
-    gunner: false,
-    troops: 13,
-    speed: "65 km/h",
-    range: "480 km",
-  },
-  "APC Saad": {
-    driver: true,
-    commander: true,
-    gunner: false,
-    troops: 13,
-    speed: "65 km/h",
-    range: "500 km",
-  },
-  "BTR-70": {
-    driver: true,
-    commander: true,
-    gunner: true,
-    troops: 10,
-    speed: "80 km/h",
-    range: "600 km",
-  },
 
-  // Motorized
-  Truck: {
-    driver: true,
-    commander: false,
-    gunner: false,
-    troops: 22,
-    speed: "80 km/h",
-    range: "700 km",
-  },
-  "Toyota Hilux Military": {
-    driver: true,
-    commander: false,
-    gunner: true,
-    troops: 8,
-    speed: "110 km/h",
-    range: "800 km",
-  },
-  Pickup: {
-    driver: true,
-    commander: false,
-    gunner: false,
-    troops: 5,
-    speed: "110 km/h",
-    range: "800 km",
-  },
-};
 
-// Tank specs
-const tankSpecs: any = {
-  "Al-Khalid": {
-    mainGun: "125mm",
-    enginePower: "1200 HP",
-    maxSpeed: "72 km/h",
-    crewCapacity: 3,
-  },
-  "Al-Khalid I": {
-    mainGun: "125mm",
-    enginePower: "1200 HP",
-    maxSpeed: "70 km/h",
-    crewCapacity: 3,
-  },
-  "VT-4 (Al-Haider)": {
-    mainGun: "125mm",
-    enginePower: "1300 HP",
-    maxSpeed: "70 km/h",
-    crewCapacity: 3,
-  },
-  "T-80UD": {
-    mainGun: "125mm",
-    enginePower: "1000 HP",
-    maxSpeed: "70 km/h",
-    crewCapacity: 3,
-  },
-  "Al-Zarrar": {
-    mainGun: "125mm",
-    enginePower: "1000 HP",
-    maxSpeed: "65 km/h",
-    crewCapacity: 4,
-  },
-};
 
-// Air Force Ranks
-const airForceRanks = [
-  "Pilot Officer",
-  "Flying Officer",
-  "Flight Lieutenant",
-  "Squadron Leader",
-  "Wing Commander",
-  "Group Captain",
-];
 
-// Jet Specifications
-const jetSpecs: any = {
-  "JF-17 Thunder (JF-17A)": {
-    maxSpeed: "Mach 1.6 (~1,975 km/h)",
-    range: "~3,480 km ferry",
-    crewCapacity: 1,
-    variant: "JF-17A",
-    family: "JF-17 Thunder",
-  },
-  "JF-17 Thunder (JF-17B)": {
-    maxSpeed: "Mach 1.6 (~1,975 km/h)",
-    range: "~3,300 km ferry",
-    crewCapacity: 2,
-    variant: "JF-17B",
-    family: "JF-17 Thunder",
-  },
-  "JF-17 Thunder Block III": {
-    maxSpeed: "Mach 1.6 (~1,975 km/h)",
-    range: "~3,480 km ferry",
-    crewCapacity: 1,
-    variant: "Block III",
-    family: "JF-17 Thunder",
-  },
-  "F-16C Fighting Falcon": {
-    maxSpeed: "Mach 2.0 (~2,414 km/h)",
-    range: "~4,220 km ferry",
-    crewCapacity: 1,
-    variant: "F-16C",
-    family: "F-16 Fighting Falcon",
-  },
-  "F-16D Fighting Falcon": {
-    maxSpeed: "Mach 2.0 (~2,414 km/h)",
-    range: "~4,220 km ferry",
-    crewCapacity: 2,
-    variant: "F-16D",
-    family: "F-16 Fighting Falcon",
-  },
-  "F-16 Block 52 Fighting Falcon": {
-    maxSpeed: "Mach 2.0 (~2,414 km/h)",
-    range: "~4,220 km ferry",
-    crewCapacity: 1,
-    variant: "Block 52",
-    family: "F-16 Fighting Falcon",
-  },
-  "Chengdu J-10C": {
-    maxSpeed: "Mach 1.8 (~2,200 km/h)",
-    range: "~2,950 km ferry",
-    crewCapacity: 1,
-    variant: "J-10C",
-    family: "J-10 Vigorous Dragon",
-  },
-  "Chengdu J-10S": {
-    maxSpeed: "Mach 1.8 (~2,200 km/h)",
-    range: "~2,950 km ferry",
-    crewCapacity: 2,
-    variant: "J-10S",
-    family: "J-10 Vigorous Dragon",
-  },
-  "Dassault Mirage III ROSE": {
-    maxSpeed: "Mach 2.2 (~2,350 km/h)",
-    range: "~2,400 km",
-    crewCapacity: 1,
-    variant: "ROSE",
-    family: "Dassault Mirage III ROSE",
-  },
-  "Dassault Mirage 5PA": {
-    maxSpeed: "Mach 2.1 (~2,200 km/h)",
-    range: "~2,400 km",
-    crewCapacity: 1,
-    variant: "5PA",
-    family: "Dassault Mirage 5",
-  },
-  "Dassault Mirage 5PA2": {
-    maxSpeed: "Mach 2.1 (~2,200 km/h)",
-    range: "~2,400 km",
-    crewCapacity: 1,
-    variant: "5PA2",
-    family: "Dassault Mirage 5",
-  },
-  "Dassault Mirage 5PA3": {
-    maxSpeed: "Mach 2.1 (~2,200 km/h)",
-    range: "~2,400 km",
-    crewCapacity: 1,
-    variant: "5PA3",
-    family: "Dassault Mirage 5",
-  },
-  "Dassault Mirage 5D": {
-    maxSpeed: "Mach 2.1 (~2,200 km/h)",
-    range: "~2,400 km",
-    crewCapacity: 2,
-    variant: "5D",
-    family: "Dassault Mirage 5",
-  },
-};
 
-// Jet families and their variants (in display order)
-const jetFamilies: any = {
-  "J-10 Vigorous Dragon": ["Chengdu J-10C", "Chengdu J-10S"],
-  "JF-17 Thunder": [
-    "JF-17 Thunder Block III",
-    "JF-17 Thunder (JF-17A)",
-    "JF-17 Thunder (JF-17B)",
-  ],
-  "F-16 Fighting Falcon": [
-    "F-16 Block 52 Fighting Falcon",
-    "F-16C Fighting Falcon",
-    "F-16D Fighting Falcon",
-  ],
-  "Dassault Mirage III ROSE": ["Dassault Mirage III ROSE"],
-  "Dassault Mirage 5": [
-    "Dassault Mirage 5PA",
-    "Dassault Mirage 5PA2",
-    "Dassault Mirage 5PA3",
-    "Dassault Mirage 5D",
-  ],
-};
 
-// Helicopter Specifications
-const helicopterSpecs: any = {
-  "Z-10ME": {
-    maxSpeed: "~300 km/h",
-    range: "~800 km",
-    crewCapacity: 2,
-    troopCapacity: 0,
-    category: "Attack Helicopters",
-  },
-  "Bell AH-1 Cobra": {
-    maxSpeed: "~280 km/h",
-    range: "~560 km",
-    crewCapacity: 2,
-    troopCapacity: 0,
-    category: "Attack Helicopters",
-  },
-  "Mi-35M": {
-    maxSpeed: "~310 km/h",
-    range: "~450 km",
-    crewCapacity: 2,
-    troopCapacity: 8,
-    category: "Hybrid Helicopters",
-    hasCrewChief: true,
-  },
-  "Mi-17": {
-    maxSpeed: "~250 km/h",
-    range: "~580 km",
-    crewCapacity: 3,
-    troopCapacity: 24,
-    category: "Transport Helicopters",
-  },
-  "CH-47 Chinook": {
-    maxSpeed: "~315 km/h",
-    range: "~740 km",
-    crewCapacity: 3,
-    troopCapacity: 33,
-    category: "Transport Helicopters",
-  },
-  "Bell 412": {
-    maxSpeed: "~260 km/h",
-    range: "~745 km",
-    crewCapacity: 2,
-    troopCapacity: 13,
-    category: "Transport Helicopters",
-  },
-};
+
+
 
 // Helicopter families and their variants
-const helicopterFamilies: any = {
-  "Attack Helicopters": ["Z-10ME", "Bell AH-1 Cobra"],
-  "Transport Helicopters": ["Mi-17", "CH-47 Chinook", "Bell 412"],
-  "Hybrid Helicopters": ["Mi-35M"],
-};
 
-// Artillery Specifications
-const artillerySpecs: any = {
-  "M109A5": {
-    firingRange: "~30 km",
-    operationalRange: "~350 km",
-    crewCapacity: 4,
-    mobility: "Tracked",
-    category: "Self-Propelled Artillery",
-  },
-  "SH-15": {
-    firingRange: "~53 km",
-    operationalRange: "~600 km",
-    crewCapacity: 4,
-    mobility: "Wheeled",
-    category: "Self-Propelled Artillery",
-  },
-  "M198 Howitzer": {
-    firingRange: "~22 km",
-    crewCapacity: 8,
-    category: "Towed Artillery",
-  },
-  "D-30 Howitzer": {
-    firingRange: "~15 km",
-    crewCapacity: 6,
-    category: "Towed Artillery",
-  },
-  "A-100 MLRS": {
-    firingRange: "~100 km",
-    operationalRange: "~650 km",
-    crewCapacity: 3,
-    category: "Rocket Artillery",
-  },
-  "KRL-122 MLRS": {
-    firingRange: "~40 km",
-    operationalRange: "~600 km",
-    crewCapacity: 3,
-    category: "Rocket Artillery",
-  },
-};
+
+
 
 export function AddNewTeam({
   onBack,
   onSaveTeam,
   existingTeams,
+  teamToEdit,
 }: AddNewTeamProps) {
   // Category Selection
   const [teamCategory, setTeamCategory] = useState<
@@ -443,33 +110,7 @@ export function AddNewTeam({
   const [hiluxCount, setHiluxCount] = useState(0);
   const [pickupCount, setPickupCount] = useState(0);
 
-  // Armored - New Hierarchical System
-  const [squadronCount, setSquadronCount] = useState(0);
-  const [troopCount, setTroopCount] = useState(1);
-  const [tankType, setTankType] = useState("Al-Khalid"); // Default tank type
-
-  // Squadron-Troop dependency validation
-  useEffect(() => {
-    if (primaryBranch === "Armored" && secondaryBranch === "Armored Unit") {
-      // Calculate max troops based on squadron count
-      let maxTroops;
-      if (squadronCount === 0) {
-        maxTroops = 2;
-      } else {
-        maxTroops = squadronCount * 3;
-      }
-
-      // Auto-adjust if troops exceed max
-      if (troopCount > maxTroops) {
-        setTroopCount(maxTroops);
-      }
-
-      // Enforce minimum 1 troop
-      if (troopCount < 1) {
-        setTroopCount(1);
-      }
-    }
-  }, [squadronCount, primaryBranch, secondaryBranch]);
+  // Armored - New Hierarchical System (State extracted to useArmoredGeneration hook)
 
   // Air Support - Fighter Unit
   const [selectedJetFamily, setSelectedJetFamily] = useState("");
@@ -508,21 +149,203 @@ export function AddNewTeam({
     VehicleConfig[]
   >([]);
 
-  // Generate Team ID on mount
+  const isInitialMount = useRef(true);
+
+  // Pre-populate fields if editing (processed below hook declarations to ensure scope availability)
+
   useEffect(() => {
+    const timeout = setTimeout(() => {
+      isInitialMount.current = false;
+    }, 100);
+    return () => clearTimeout(timeout);
+  }, []);
+
+  // --- CUSTOM HOOKS INTEGRATION ---
+  const {
+    squadronCount, setSquadronCount,
+    troopCount, setTroopCount,
+    tankType, setTankType,
+    generateArmoredHierarchy
+  } = useArmoredGeneration({
+    primaryBranch,
+    secondaryBranch,
+    leaderName,
+    setPersonnel,
+    setTotalPersonnel,
+    setVehicleConfigs
+  });
+
+  const {
+    isStructuredArtilleryMode, setIsStructuredArtilleryMode,
+    batteryCount, setBatteryCount,
+    selectedGunCount, setSelectedGunCount,
+    structuredArtilleryType, setStructuredArtilleryType,
+    generateStructuredArtilleryHierarchy
+  } = useArtilleryGeneration({
+    primaryBranch,
+    leaderName,
+    setPersonnel,
+    setTotalPersonnel,
+    setVehicleConfigs
+  });
+
+  // Pre-populate fields if editing (fully-featured for all branch vehicle configurations)
+  useEffect(() => {
+    if (teamToEdit && isInitialMount.current) {
+      setTeamId(teamToEdit.id);
+      setTeamName(teamToEdit.name);
+      setPrimaryBranch(teamToEdit.branch);
+      setLeaderName(teamToEdit.leader);
+      setLeaderRank(teamToEdit.rank);
+      setTeamStatus(teamToEdit.status);
+      setSecondaryBranch(teamToEdit.secondaryType || "");
+      
+      if (teamToEdit.personnel) {
+        setPersonnel(teamToEdit.personnel);
+        setTotalPersonnel(teamToEdit.personnel.length);
+      }
+
+      if (teamToEdit.vehicleConfigs && teamToEdit.vehicleConfigs.length > 0) {
+        setVehicleConfigs(teamToEdit.vehicleConfigs);
+        
+        if (teamToEdit.branch === "Infantry") {
+           setM113Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "M113 APC").length);
+           setTalhaCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "APC Talha").length);
+           setSaadCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "APC Saad").length);
+           setBtr70Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "BTR-70").length);
+           setTruckCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Truck").length);
+           setHiluxCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Toyota Hilux Military").length);
+           setPickupCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Pickup").length);
+        }
+        
+        if (teamToEdit.branch === "Armored") {
+          // Find tank type
+          const firstTank = teamToEdit.vehicleConfigs[0];
+          setTankType(firstTank.type);
+
+          // Find squadron count
+          const squadronCommandTanks = teamToEdit.vehicleConfigs.filter((v: any) => v.name.includes("Squadron") && v.name.includes("Command"));
+          const sqCount = squadronCommandTanks.length;
+          setSquadronCount(sqCount);
+
+          // Find troop count
+          let maxTroop = 0;
+          teamToEdit.vehicleConfigs.forEach((v: any) => {
+            const match = v.name.match(/Troop\s+(\d+)/i);
+            if (match) {
+              const val = parseInt(match[1]);
+              if (val > maxTroop) maxTroop = val;
+            }
+          });
+          const nonCommandTanks = teamToEdit.vehicleConfigs.filter((v: any) => !v.name.includes("Command"));
+          const calculatedTroops = Math.max(1, Math.ceil(nonCommandTanks.length / 3));
+          setTroopCount(maxTroop || calculatedTroops);
+        }
+
+        if (teamToEdit.branch === "Artillery") {
+          const firstGun = teamToEdit.vehicleConfigs[0];
+          setStructuredArtilleryType(firstGun.type);
+          
+          // Check if structured mode by checking if vehicle name contains "Battery" or "Regiment"
+          const isStructured = teamToEdit.vehicleConfigs.some((v: any) => v.name.includes("Battery") || v.name.includes("Regiment"));
+          setIsStructuredArtilleryMode(isStructured);
+
+          if (isStructured) {
+            const batteryCommandGuns = teamToEdit.vehicleConfigs.filter((v: any) => v.name.includes("Battery") && v.name.includes("Command"));
+            setBatteryCount(batteryCommandGuns.length);
+
+            let maxGun = 0;
+            teamToEdit.vehicleConfigs.forEach((v: any) => {
+              const match = v.name.match(/Gun\s+(\d+)/i);
+              if (match) {
+                const val = parseInt(match[1]);
+                if (val > maxGun) maxGun = val;
+              }
+            });
+            const nonCommandGuns = teamToEdit.vehicleConfigs.filter((v: any) => !v.name.includes("Command"));
+            setSelectedGunCount(maxGun || nonCommandGuns.length);
+          } else {
+            // Manual mode - count specific guns
+            setM109a5Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "M109A5").length);
+            setSh15Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "SH-15").length);
+            setM198Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "M198").length);
+            setD30Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "D-30").length);
+            setA100Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "A-100").length);
+            setKrl122Count(teamToEdit.vehicleConfigs.filter((v: any) => v.type === "KRL-122").length);
+          }
+        }
+
+        if (teamToEdit.branch === "Air Support") {
+          const firstAir = teamToEdit.vehicleConfigs[0];
+          if (teamToEdit.secondaryType === "Fighter Unit") {
+            setJf17aCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "JF-17 Thunder (JF-17A)").length);
+            setJf17bCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "JF-17 Thunder (JF-17B)").length);
+            setJf17Block3Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "JF-17 Thunder Block III").length);
+            setF16cCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "F-16C Fighting Falcon").length);
+            setF16dCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "F-16D Fighting Falcon").length);
+            setF16Block52Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "F-16 Block 52 Fighting Falcon").length);
+            setJ10cCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Chengdu J-10C").length);
+            setJ10sCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Chengdu J-10S").length);
+            setMirage3Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Dassault Mirage III ROSE").length);
+            setMirage5paCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Dassault Mirage 5PA").length);
+            setMirage5pa2Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Dassault Mirage 5PA2").length);
+            setMirage5pa3Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Dassault Mirage 5PA3").length);
+            setMirage5dCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Dassault Mirage 5D").length);
+
+            const firstType = firstAir.type;
+            if (firstType.includes("JF-17")) setSelectedJetFamily("JF-17 Thunder");
+            else if (firstType.includes("F-16")) setSelectedJetFamily("F-16 Fighting Falcon");
+            else if (firstType.includes("J-10")) setSelectedJetFamily("J-10 Vigorous Dragon");
+            else if (firstType.includes("Mirage III")) setSelectedJetFamily("Dassault Mirage III ROSE");
+            else if (firstType.includes("Mirage 5")) setSelectedJetFamily("Dassault Mirage 5");
+          } else if (teamToEdit.secondaryType === "Helicopter Unit") {
+            setZ10meCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "CAIC Z-10ME").length);
+            setAh1CobraCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "AH-1F Cobra").length);
+            setMi35mCount(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Mil Mi-35M").length);
+            setMi17Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Mil Mi-171Sh").length);
+            setCh47Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "CH-47D Chinook").length);
+            setBell412Count(teamToEdit.vehicleConfigs.filter((v:any) => v.type === "Bell 412").length);
+          }
+        }
+      }
+    }
+  }, [teamToEdit]);
+
+  // Dynamic Team ID Generation based on branch type (T-101 for Tanks, J-101 for Jets, H-101 for Helis, A-101 for Artillery, R-101 for Recon/others)
+  useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
+    let prefix = "T"; // Default
+    if (primaryBranch === "Armored") {
+      prefix = "T";
+    } else if (primaryBranch === "Air Support" && secondaryBranch === "Fighter Unit") {
+      prefix = "J";
+    } else if (primaryBranch === "Air Support" && secondaryBranch === "Helicopter Unit") {
+      prefix = "H";
+    } else if (primaryBranch === "Artillery") {
+      prefix = "A";
+    } else if (primaryBranch === "Recon") {
+      prefix = "R";
+    } else {
+      prefix = "T"; // Infantry or logistics default
+    }
+
     const existingTeamNumbers = existingTeams.map((team) => {
-      const numPart = team.id.replace("T-", "");
-      return parseInt(numPart);
+      // Strip any alphabetical prefix (like T-, J-, H-, A-, R-)
+      const numPart = team.id.replace(/^[A-Z]-/, "");
+      return parseInt(numPart) || 0;
     });
+
     let newNumber = 101;
     while (existingTeamNumbers.includes(newNumber)) {
       newNumber++;
     }
-    setTeamId(`T-${newNumber}`);
-  }, [existingTeams]);
+
+    setTeamId(`${prefix}-${newNumber}`);
+  }, [existingTeams, primaryBranch, secondaryBranch]);
 
   // Reset when primary branch changes
   useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
     setSecondaryBranch("");
     setPersonnel([]);
     setTotalPersonnel(0);
@@ -532,6 +355,7 @@ export function AddNewTeam({
 
   // Reset when secondary branch changes
   useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
     setPersonnel([]);
     setTotalPersonnel(0);
     setVehicleConfigs([]);
@@ -553,6 +377,7 @@ export function AddNewTeam({
 
   // Smart personnel management - preserves data when count changes
   useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
     if (totalPersonnel > 0 && secondaryBranch) {
       setPersonnel(prevPersonnel => {
         const currentCount = prevPersonnel.length;
@@ -560,6 +385,15 @@ export function AddNewTeam({
         // If increasing count, add new personnel
         if (totalPersonnel > currentCount) {
           const newPersonnelToAdd: Personnel[] = [];
+          
+          // Determine the starting sequential P-number dynamically
+          const existingPIds = existingTeams
+            .flatMap(team => team.personnel || [])
+            .map(p => {
+              const numPart = p.personnelId.replace("P-", "");
+              return parseInt(numPart) || 0;
+            });
+          const maxPId = existingPIds.length > 0 ? Math.max(...existingPIds) : 100;
           
           for (let i = currentCount; i < totalPersonnel; i++) {
             let defaultRole = "Rifleman";
@@ -574,9 +408,10 @@ export function AddNewTeam({
             );
             defaultRole = availableRoles[0] || "Rifleman";
             
+            const pId = `P-${maxPId + i + 1}`;
             newPersonnelToAdd.push({
-              id: `person-${Date.now()}-${Math.random()}-${i}`,
-              personnelId: `P-${String(i + 1).padStart(3, "0")}`,
+              id: pId,
+              personnelId: pId,
               name: "",
               rank: "Sepoy",
               roleType: defaultRole,
@@ -632,49 +467,43 @@ export function AddNewTeam({
   
   // Initialize P-001 on first load or when personnel is empty
   useEffect(() => {
-    if (totalPersonnel > 0 && personnel.length === 0 && secondaryBranch) {
-      let defaultRole = "Rifleman";
-      
-      // Set specific roles for P-001
-      if (secondaryBranch === "Special Service Group (SSG)") {
-        defaultRole = "Assault Commander";
-      } else if (secondaryBranch === "Mechanized Infantry") {
-        defaultRole = "Vehicle Commander";
-      } else if (secondaryBranch === "Motorized Infantry") {
-        defaultRole = "Vehicle Commander";
-      } else if (
-        secondaryBranch === "Regular Infantry" ||
-        secondaryBranch === "Mountain Infantry"
-      ) {
-        defaultRole = "Commander";
-      } else if (primaryBranch === "Armored") {
-        defaultRole = "Tank Commander";
-      } else if (primaryBranch === "Air Support" && secondaryBranch === "Fighter Unit") {
-        defaultRole = "Pilot";
-      } else if (primaryBranch === "Air Support" && secondaryBranch === "Helicopter Unit") {
-        defaultRole = "Pilot";
-      } else if (primaryBranch === "Artillery" && secondaryBranch === "Self-Propelled Artillery") {
-        defaultRole = "Commander";
-      } else if (primaryBranch === "Artillery" && secondaryBranch === "Towed Artillery") {
-        defaultRole = "Section Commander";
-      } else if (primaryBranch === "Artillery" && secondaryBranch === "Rocket Artillery") {
-        defaultRole = "Commander";
-      } else {
-        defaultRole = "Commander";
-      }
-      
+    if (teamToEdit && isInitialMount.current) return;
+    if (totalPersonnel > 0 && secondaryBranch && personnel.length === 0) {
+      const existingPIds = existingTeams
+        .flatMap(team => team.personnel || [])
+        .map(p => {
+          const numPart = p.personnelId.replace("P-", "");
+          return parseInt(numPart) || 0;
+        });
+      const maxPId = existingPIds.length > 0 ? Math.max(...existingPIds) : 100;
+
       const initialPersonnel: Personnel[] = Array.from(
         { length: totalPersonnel },
         (_, i) => {
-          let role = defaultRole;
+          let role = "Commander";
           
-          if (i !== 0) {
+          // Set specific role for the leader (P-xxx at index 0)
+          if (i === 0) {
+            if (secondaryBranch === "Special Service Group (SSG)") {
+              role = "Assault Commander";
+            } else if (secondaryBranch === "Mechanized Infantry" || secondaryBranch === "Motorized Infantry") {
+              role = "Vehicle Commander";
+            } else if (primaryBranch === "Armored") {
+              role = "Tank Commander";
+            } else if (primaryBranch === "Air Support") {
+              role = "Pilot";
+            } else if (primaryBranch === "Artillery" && secondaryBranch === "Towed Artillery") {
+              role = "Section Commander";
+            } else {
+              role = "Commander";
+            }
+          } else {
             const availableRoles = getRoleOptions().filter(
               (r) =>
                 r !== "Commander" &&
                 r !== "Assault Commander" &&
                 r !== "Vehicle Commander" &&
-                r !== "Tank Commander",
+                r !== "Tank Commander"
             );
             role = availableRoles[0] || "Rifleman";
           }
@@ -689,9 +518,10 @@ export function AddNewTeam({
             defaultRank = i === 0 ? leaderRank : "Sepoy";
           }
           
+          const pId = `P-${maxPId + i + 1}`;
           return {
-            id: `person-${Date.now()}-${Math.random()}-${i}`,
-            personnelId: `P-${String(i + 1).padStart(3, "0")}`,
+            id: pId,
+            personnelId: pId,
             name: i === 0 ? leaderName : "",
             rank: defaultRank,
             roleType: role,
@@ -704,10 +534,11 @@ export function AddNewTeam({
       
       setPersonnel(initialPersonnel);
     }
-  }, [totalPersonnel, secondaryBranch, personnel.length]);
+  }, [totalPersonnel, secondaryBranch, personnel.length, existingTeams]);
 
   // Update P-001 name when leader name changes
   useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
     if (personnel.length > 0 && personnel[0]) {
       setPersonnel(
         personnel.map((p, idx) =>
@@ -719,6 +550,7 @@ export function AddNewTeam({
 
   // Update P-001 rank when leader rank changes
   useEffect(() => {
+    if (teamToEdit && isInitialMount.current) return;
     if (personnel.length > 0 && personnel[0]) {
       setPersonnel(
         personnel.map((p, idx) =>
@@ -1446,306 +1278,9 @@ export function AddNewTeam({
     }
   };
 
-  // Armored Unit Auto-Generation System
-  const calculateArmoredTotalTanks = () => {
-    // Base formula: (Troops × 3) + Squadrons
-    // Regiment Commander Tank: +1 if Squadrons ≥ 2
+  // Armored Unit Auto-Generation System (Logic extracted)
 
-    let tanks = troopCount * 3; // Base troop tanks
-
-    if (squadronCount === 0) {
-      // No squadron layer: only troop tanks
-      return tanks;
-    } else if (squadronCount === 1) {
-      // 1 Squadron: add 1 squadron command tank
-      return tanks + 1;
-    } else {
-      // 2+ Squadrons: add squadron command tanks + 1 regiment command tank
-      return tanks + squadronCount + 1;
-    }
-  };
-
-  const calculateArmoredTotalPersonnel = () => {
-    const totalTanks = calculateArmoredTotalTanks();
-    // Each tank needs 3 or 4 crew depending on tank type
-    const spec = tankSpecs[tankType];
-    if (!spec) return totalTanks * 3; // Default to 3 per tank
-
-    return totalTanks * spec.crewCapacity;
-  };
-
-  const getMaxTroopsForSquadrons = () => {
-    if (squadronCount === 0) return 2;
-    return squadronCount * 3;
-  };
-
-  const generateArmoredHierarchy = () => {
-    if (secondaryBranch !== "Armored Unit") return;
-
-    // Validate: Prevent invalid state
-    if (troopCount < 1) {
-      alert("Error: Minimum 1 troop required.");
-      return;
-    }
-
-    const maxTroops = squadronCount * 3;
-    if (squadronCount > 0 && troopCount > maxTroops) {
-      alert(`Error: With ${squadronCount} squadron(s), maximum ${maxTroops} troops allowed.`);
-      return;
-    }
-
-    const totalTanks = calculateArmoredTotalTanks();
-    const totalPersonnelCount = calculateArmoredTotalPersonnel();
-
-    // Generate personnel with strict rank and role assignments
-    const newPersonnel: Personnel[] = [];
-    let personnelIndex = 0;
-
-    // CASE 1: Zero Squadrons (Special Case)
-    if (squadronCount === 0) {
-      // P-001 is Troop Commander with rank Captain (FIXED)
-      newPersonnel.push({
-        id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-        personnelId: "P-001",
-        name: leaderName || "",
-        rank: "Captain",
-        roleType: "Tank Commander",
-        specialization: "",
-        status: "Active",
-        assignedTo: "on-foot",
-        specialRole: "Troop 1 Commander",
-      });
-      personnelIndex++;
-
-      // Additional troop commanders if more than 1 troop
-      for (let i = 1; i < troopCount; i++) {
-        newPersonnel.push({
-          id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-          personnelId: `P-${String(personnelIndex + 1).padStart(3, "0")}`,
-          name: "",
-          rank: "Captain",
-          roleType: "Tank Commander",
-          specialization: "",
-          status: "Active",
-          assignedTo: "on-foot",
-          specialRole: `Troop ${i + 1} Commander`,
-        });
-        personnelIndex++;
-      }
-    }
-    // CASE 2: One Squadron
-    else if (squadronCount === 1) {
-      // P-001 is Squadron Commander with rank Major (FIXED)
-      newPersonnel.push({
-        id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-        personnelId: "P-001",
-        name: leaderName || "",
-        rank: "Major",
-        roleType: "Tank Commander",
-        specialization: "",
-        status: "Active",
-        assignedTo: "on-foot",
-        specialRole: "Squadron 1 Commander",
-      });
-      personnelIndex++;
-
-      // Troop Commanders
-      for (let i = 0; i < troopCount; i++) {
-        newPersonnel.push({
-          id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-          personnelId: `P-${String(personnelIndex + 1).padStart(3, "0")}`,
-          name: "",
-          rank: "Captain",
-          roleType: "Tank Commander",
-          specialization: "",
-          status: "Active",
-          assignedTo: "on-foot",
-          specialRole: `Troop ${i + 1} Commander`,
-        });
-        personnelIndex++;
-      }
-    }
-    // CASE 3: Two or More Squadrons
-    else {
-      // P-001 is Regiment Commander with rank Lieutenant Colonel (FIXED)
-      newPersonnel.push({
-        id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-        personnelId: "P-001",
-        name: leaderName || "",
-        rank: "Lieutenant Colonel",
-        roleType: "Tank Commander",
-        specialization: "",
-        status: "Active",
-        assignedTo: "on-foot",
-        specialRole: "Regiment Commander",
-      });
-      personnelIndex++;
-
-      // Squadron Commanders
-      for (let i = 0; i < squadronCount; i++) {
-        newPersonnel.push({
-          id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-          personnelId: `P-${String(personnelIndex + 1).padStart(3, "0")}`,
-          name: "",
-          rank: "Major",
-          roleType: "Tank Commander",
-          specialization: "",
-          status: "Active",
-          assignedTo: "on-foot",
-          specialRole: `Squadron ${i + 1} Commander`,
-        });
-        personnelIndex++;
-      }
-
-      // Troop Commanders
-      for (let i = 0; i < troopCount; i++) {
-        newPersonnel.push({
-          id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-          personnelId: `P-${String(personnelIndex + 1).padStart(3, "0")}`,
-          name: "",
-          rank: "Captain",
-          roleType: "Tank Commander",
-          specialization: "",
-          status: "Active",
-          assignedTo: "on-foot",
-          specialRole: `Troop ${i + 1} Commander`,
-        });
-        personnelIndex++;
-      }
-    }
-
-    // Remaining crew members
-    while (personnelIndex < totalPersonnelCount) {
-      // Cycle through: Gunner, Loader, Driver
-      const crewRoles = ["Gunner", "Loader", "Driver"];
-      const role = crewRoles[(personnelIndex - newPersonnel.filter(p => p.specialRole).length) % crewRoles.length];
-
-      newPersonnel.push({
-        id: `person-${Date.now()}-${Math.random()}-${personnelIndex}`,
-        personnelId: `P-${String(personnelIndex + 1).padStart(3, "0")}`,
-        name: "",
-        rank: "Havildar",
-        roleType: role,
-        specialization: "",
-        status: "Active",
-        assignedTo: "on-foot",
-      });
-      personnelIndex++;
-    }
-
-    setPersonnel(newPersonnel);
-    setTotalPersonnel(totalPersonnelCount);
-
-    // Generate tanks
-    generateArmoredTanks();
-  };
-
-  const generateArmoredTanks = () => {
-    const totalTanks = calculateArmoredTotalTanks();
-    const newTankConfigs: VehicleConfig[] = [];
-    const spec = tankSpecs[tankType];
-
-    // CASE 1: No Squadrons (Troop-level only)
-    if (squadronCount === 0) {
-      // Only create troop tanks (3 per troop)
-      for (let troop = 0; troop < troopCount; troop++) {
-        for (let tank = 0; tank < 3; tank++) {
-          newTankConfigs.push({
-            id: `tank-${Date.now()}-${Math.random()}-${troop}-${tank}`,
-            type: tankType,
-            category: "Tank",
-            name: `${tankType} - Troop ${troop + 1} / Tank ${tank + 1}`,
-            crew: {
-              commander: "",
-              gunner: "",
-              loader: spec.crewCapacity === 4 ? "" : undefined,
-              driver: "",
-            },
-            troopSlots: [],
-          });
-        }
-      }
-    }
-    // CASE 2 & 3: Squadrons exist
-    else {
-      // Add Regiment Command Tank (only if squadrons >= 2)
-      if (squadronCount >= 2) {
-        newTankConfigs.push({
-          id: `tank-regiment-${Date.now()}-${Math.random()}`,
-          type: tankType,
-          category: "Tank",
-          name: `${tankType} - Regiment Command`,
-          crew: {
-            commander: "",
-            gunner: "",
-            loader: spec.crewCapacity === 4 ? "" : undefined,
-            driver: "",
-          },
-          troopSlots: [],
-        });
-      }
-
-      // Distribute troops across squadrons
-      const troopsPerSquadron = [];
-      const maxTroopsPerSquadron = 3;
-      let remainingTroops = troopCount;
-
-      for (let sq = 0; sq < squadronCount; sq++) {
-        const troopsInThisSquadron = Math.min(remainingTroops, maxTroopsPerSquadron);
-        troopsPerSquadron.push(troopsInThisSquadron);
-        remainingTroops -= troopsInThisSquadron;
-      }
-
-      let globalTroopNumber = 1;
-
-      // Create squadron command tanks and troop tanks
-      for (let sq = 0; sq < squadronCount; sq++) {
-        const squadronNumber = sq + 1;
-        const troopsInThisSquadron = troopsPerSquadron[sq];
-
-        // Squadron command tank
-        newTankConfigs.push({
-          id: `tank-squadron-${sq}-${Date.now()}-${Math.random()}`,
-          type: tankType,
-          category: "Tank",
-          name: `${tankType} - Squadron ${squadronNumber} Command`,
-          crew: {
-            commander: "",
-            gunner: "",
-            loader: spec.crewCapacity === 4 ? "" : undefined,
-            driver: "",
-          },
-          troopSlots: [],
-        });
-
-        // Troop tanks for this squadron
-        for (let tr = 0; tr < troopsInThisSquadron; tr++) {
-          const troopNumber = globalTroopNumber;
-
-          // Each troop has 3 tanks
-          for (let t = 0; t < 3; t++) {
-            newTankConfigs.push({
-              id: `tank-${Date.now()}-${Math.random()}-${sq}-${tr}-${t}`,
-              type: tankType,
-              category: "Tank",
-              name: `${tankType} - Squadron ${squadronNumber} / Troop ${troopNumber} / Tank ${t + 1}`,
-              crew: {
-                commander: "",
-                gunner: "",
-                loader: spec.crewCapacity === 4 ? "" : undefined,
-                driver: "",
-              },
-              troopSlots: [],
-            });
-          }
-
-          globalTroopNumber++;
-        }
-      }
-    }
-
-    setVehicleConfigs(newTankConfigs);
-  };
+  // --- STRUCTURED ARTILLERY LOGIC (NEW) (Logic extracted to hook) ---
 
   const assignCrewMember = (
     vehicleId: string,
@@ -3069,294 +2604,17 @@ export function AddNewTeam({
             </div>
 
             {/* MANPOWER CREATION */}
-            {secondaryBranch && (
-              <div className="mb-6 bg-card border-2 border-accent rounded">
-                <div className="bg-accent/20 border-b-2 border-accent px-6 py-4">
-                  <h2 className="text-lg uppercase tracking-wide flex items-center gap-2">
-                    <div className="w-1 h-6 bg-accent"></div>
-                    <Users className="w-6 h-6 text-accent" />
-                    Manpower Creation (Mandatory)
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-1 uppercase tracking-wide">
-                    {secondaryBranch ===
-                    "Special Service Group (SSG)"
-                      ? 'P-001 will be auto-assigned as "Assault Commander" (Fixed)'
-                      : secondaryBranch ===
-                          "Mechanized Infantry" ||
-                        secondaryBranch ===
-                          "Motorized Infantry"
-                        ? 'P-001 will be auto-assigned as "Vehicle Commander" (Fixed)'
-                        : secondaryBranch ===
-                              "Regular Infantry" ||
-                            secondaryBranch ===
-                              "Mountain Infantry"
-                          ? 'P-001 will be auto-assigned as "Commander" (Fixed)'
-                          : 'P-001 will be auto-assigned as "Commander"'}
-                  </p>
-                </div>
-                <div className="p-6">
-                  <div className="mb-6">
-                    <label className="block mb-2 text-xs uppercase tracking-widest text-muted-foreground">
-                      Total Personnel Count
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={totalPersonnel || ""}
-                      onChange={(e) =>
-                        setTotalPersonnel(
-                          parseInt(e.target.value) || 0,
-                        )
-                      }
-                      placeholder="Enter total number of personnel"
-                      className="w-full px-4 py-3 bg-input-background border-2 border-border rounded-sm focus:outline-none focus:border-accent text-foreground"
-                    />
-                  </div>
-
-                  {/* Personnel Table */}
-                  {personnel.length > 0 && (
-                    <div>
-                      <div className="mb-4 flex items-center justify-between">
-                        <h3 className="text-sm uppercase tracking-wide">
-                          Personnel Roster
-                        </h3>
-                        <span className="text-xs text-muted-foreground">
-                          {personnel.length} Personnel
-                        </span>
-                      </div>
-
-                      <div className="overflow-x-auto">
-                        <table className="w-full border-2 border-border">
-                          <thead className="bg-muted/20 border-b-2 border-border">
-                            <tr>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Personnel ID
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Name
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Rank
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Role Type
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Specialization
-                              </th>
-                              <th className="px-3 py-2 text-left text-xs uppercase tracking-widest">
-                                Status
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {personnel.map((person, idx) => (
-                              <tr
-                                key={person.id}
-                                className="border-b border-border hover:bg-muted/10"
-                              >
-                                <td className="px-3 py-2 font-mono text-sm">
-                                  {person.personnelId}
-                                </td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="text"
-                                    value={person.name}
-                                    onChange={(e) =>
-                                      updatePersonnel(
-                                        person.id,
-                                        "name",
-                                        e.target.value,
-                                      )
-                                    }
-                                    placeholder={
-                                      idx === 0
-                                        ? "Auto-filled from Team Leader"
-                                        : "Name"
-                                    }
-                                    disabled={idx === 0}
-                                    className="w-full px-2 py-1 bg-input-background border border-border rounded-sm focus:outline-none focus:border-accent text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <select
-                                    value={person.rank}
-                                    onChange={(e) =>
-                                      updatePersonnel(
-                                        person.id,
-                                        "rank",
-                                        e.target.value,
-                                      )
-                                    }
-                                    disabled={idx === 0}
-                                    className="w-full px-2 py-1 bg-input-background border border-border rounded-sm focus:outline-none focus:border-accent text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    {(primaryBranch === "Air Support" && secondaryBranch === "Fighter Unit"
-                                      ? airForceRanks
-                                      : primaryBranch === "Air Support" && secondaryBranch === "Helicopter Unit"
-                                        ? allRanks
-                                        : allRanks
-                                    ).map((rank) => (
-                                      <option
-                                        key={rank}
-                                        value={rank}
-                                      >
-                                        {rank}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="px-3 py-2">
-                                  <select
-                                    value={person.roleType}
-                                    onChange={(e) =>
-                                      updatePersonnel(
-                                        person.id,
-                                        "roleType",
-                                        e.target.value,
-                                      )
-                                    }
-                                    disabled={idx === 0}
-                                    className="w-full px-2 py-1 bg-input-background border border-border rounded-sm focus:outline-none focus:border-accent text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    {idx === 0 ? (
-                                      <option
-                                        value={person.roleType}
-                                      >
-                                        {person.roleType}
-                                      </option>
-                                    ) : (
-                                      getRoleOptions()
-                                        .filter(
-                                          (role) => {
-                                            // Filter out commander roles for non-P-001 personnel
-                                            if (primaryBranch === "Air Support" && secondaryBranch === "Fighter Unit") {
-                                              // For Air Support Fighter Unit, all roles are available
-                                              return true;
-                                            }
-
-                                            if (primaryBranch === "Air Support" && secondaryBranch === "Helicopter Unit") {
-                                              // For Helicopter Unit, all roles are available to non-P-001 personnel
-                                              return true;
-                                            }
-
-                                            if (primaryBranch === "Artillery") {
-                                              // For Artillery, all roles are available to non-P-001 personnel
-                                              return true;
-                                            }
-
-                                            // Allow Vehicle Commander for Mechanized/Motorized Infantry
-                                            if (role === "Vehicle Commander" &&
-                                                (secondaryBranch === "Mechanized Infantry" || secondaryBranch === "Motorized Infantry")) {
-                                              return true;
-                                            }
-
-                                            // Allow Tank Commander for Armored branch
-                                            if (role === "Tank Commander" && primaryBranch === "Armored") {
-                                              return true;
-                                            }
-
-                                            // Filter out other commander roles
-                                            return role !== "Commander" &&
-                                                   role !== "Assault Commander" &&
-                                                   role !== "Vehicle Commander" &&
-                                                   role !== "Tank Commander" &&
-                                                   role !== "Section Commander";
-                                          }
-                                        )
-                                        .map((role) => (
-                                          <option
-                                            key={role}
-                                            value={role}
-                                          >
-                                            {role}
-                                          </option>
-                                        ))
-                                    )}
-                                  </select>
-                                </td>
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="text"
-                                    value={
-                                      person.specialization
-                                    }
-                                    onChange={(e) =>
-                                      updatePersonnel(
-                                        person.id,
-                                        "specialization",
-                                        e.target.value,
-                                      )
-                                    }
-                                    placeholder="Optional"
-                                    className="w-full px-2 py-1 bg-input-background border border-border rounded-sm focus:outline-none focus:border-accent text-sm"
-                                  />
-                                </td>
-                                <td className="px-3 py-2">
-                                  <select
-                                    value={person.status}
-                                    onChange={(e) =>
-                                      updatePersonnel(
-                                        person.id,
-                                        "status",
-                                        e.target.value as any,
-                                      )
-                                    }
-                                    className="w-full px-2 py-1 bg-input-background border border-border rounded-sm focus:outline-none focus:border-accent text-sm cursor-pointer"
-                                  >
-                                    <option value="Active">
-                                      Active
-                                    </option>
-                                    <option value="Injured">
-                                      Injured
-                                    </option>
-                                    <option value="Missing">
-                                      Missing
-                                    </option>
-                                  </select>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Second-in-Command Selection */}
-                      <div className="mt-6">
-                        <label className="block mb-2 text-xs uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                          <UserCheck className="w-4 h-4 text-accent" />
-                          Select Second-in-Command
-                        </label>
-                        <select
-                          value={secondInCommand}
-                          onChange={(e) =>
-                            setSecondInCommand(e.target.value)
-                          }
-                          className="w-full px-4 py-3 bg-input-background border-2 border-border rounded-sm focus:outline-none focus:border-accent text-foreground cursor-pointer"
-                        >
-                          <option value="">Select 2IC</option>
-                          {personnel
-                            .filter(
-                              (p) => p.id !== personnel[0]?.id,
-                            )
-                            .map((person) => (
-                              <option
-                                key={person.id}
-                                value={person.id}
-                              >
-                                {person.personnelId} -{" "}
-                                {person.name || "Unnamed"} (
-                                {person.rank})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            <ManpowerSection
+              primaryBranch={primaryBranch}
+              secondaryBranch={secondaryBranch}
+              totalPersonnel={totalPersonnel}
+              setTotalPersonnel={setTotalPersonnel}
+              personnel={personnel}
+              updatePersonnel={updatePersonnel}
+              secondInCommand={secondInCommand}
+              setSecondInCommand={setSecondInCommand}
+              getRoleOptions={getRoleOptions}
+            />
 
             {/* INFANTRY VEHICLES - MECHANIZED */}
             {personnel.length > 0 &&
@@ -4117,13 +3375,13 @@ export function AddNewTeam({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 p-4 bg-accent/10 border border-accent rounded">
                       <div>
                         <p className="text-xs uppercase tracking-wide text-muted-foreground">Total Tanks</p>
-                        <p className="text-2xl font-bold text-accent">{calculateArmoredTotalTanks()}</p>
+                        <p className="text-2xl font-bold text-accent">{calculateArmoredTotalTanks(troopCount, squadronCount)}</p>
                         <p className="text-xs text-muted-foreground">({troopCount} × 3) + {squadronCount}</p>
                       </div>
                       <div>
                         <p className="text-xs uppercase tracking-wide text-muted-foreground">Total Personnel</p>
-                        <p className="text-2xl font-bold text-accent">{calculateArmoredTotalPersonnel()}</p>
-                        <p className="text-xs text-muted-foreground">{calculateArmoredTotalTanks()} tanks × crew size</p>
+                        <p className="text-2xl font-bold text-accent">{calculateArmoredTotalPersonnel(troopCount, squadronCount, tankType)}</p>
+                        <p className="text-xs text-muted-foreground">{calculateArmoredTotalTanks(troopCount, squadronCount)} tanks × crew size</p>
                       </div>
                       <div>
                         <p className="text-xs uppercase tracking-wide text-muted-foreground">Command Structure</p>
@@ -5174,13 +4432,97 @@ export function AddNewTeam({
                   </p>
                 </div>
                 <div className="p-6">
-                  <h3 className="text-sm uppercase tracking-wide flex items-center gap-2 mb-4">
-                    <div className="w-1 h-4 bg-accent"></div>
-                    Artillery Types & Count
-                  </h3>
+                  {/* Mode Toggle UI */}
+                  <div className="mb-6 pb-6 border-b-2 border-border/50">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm uppercase tracking-wide flex items-center gap-2">
+                        <div className="w-1 h-4 bg-accent"></div>
+                        Configuration Mode
+                      </h3>
+                      <button
+                        onClick={() => {
+                          setIsStructuredArtilleryMode(!isStructuredArtilleryMode);
+                          // Reset manual
+                          setM109a5Count(0); setSh15Count(0); setM198Count(0); setD30Count(0); setA100Count(0); setKrl122Count(0);
+                          // Reset structured
+                          setBatteryCount(0); setSelectedGunCount(1);
+                        }}
+                        className={`px-4 py-2 text-xs uppercase tracking-widest font-semibold border-2 rounded transition-all ${
+                          isStructuredArtilleryMode ? "bg-accent/20 border-accent text-accent" : "bg-card border-border text-muted-foreground hover:border-accent hover:text-foreground"
+                        }`}
+                      >
+                        {isStructuredArtilleryMode ? "Structured Hierarchy Enabled" : "Enable Structured Hierarchy"}
+                      </button>
+                    </div>
+                    {isStructuredArtilleryMode && (
+                      <div className="p-4 bg-accent/5 border border-accent/20 rounded">
+                        <p className="text-xs text-muted-foreground">
+                          <strong>Structured Mode:</strong> Regiment → Battery → Gun configuration. Guns will be generated symmetrically with automatically assigned Commanders (JCO, Major, Lt. Col) mimicking Armored units.
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
-                  <div className="space-y-4">
-                    {/* Self-Propelled Artillery */}
+                  {isStructuredArtilleryMode ? (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block mb-2 text-xs uppercase tracking-widest text-muted-foreground">Artillery Type</label>
+                          <select
+                            value={structuredArtilleryType}
+                            onChange={(e) => setStructuredArtilleryType(e.target.value)}
+                            className="w-full px-4 py-3 bg-input-background border-2 border-border rounded-sm focus:outline-none focus:border-accent text-foreground cursor-pointer"
+                          >
+                            <option value="M109A5">M109A5 (Self-Propelled)</option>
+                            <option value="SH-15">SH-15 (Self-Propelled)</option>
+                            <option value="M198 Howitzer">M198 Howitzer (Towed)</option>
+                            <option value="D-30 Howitzer">D-30 Howitzer (Towed)</option>
+                            <option value="A-100 MLRS">A-100 MLRS (Rocket)</option>
+                            <option value="KRL-122 MLRS">KRL-122 MLRS (Rocket)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block mb-2 text-xs uppercase tracking-widest text-muted-foreground">Battery Count</label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="5"
+                            value={batteryCount}
+                            onChange={(e) => setBatteryCount(parseInt(e.target.value) || 0)}
+                            className="w-full px-4 py-3 bg-input-background border-2 border-border rounded-sm focus:outline-none focus:border-accent text-foreground"
+                          />
+                          <p className="text-xs text-muted-foreground mt-1">Regiment Command at 2+ Batteries</p>
+                        </div>
+                        <div>
+                          <label className="block mb-2 text-xs uppercase tracking-widest text-muted-foreground">Gun Count</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max={calculateMaxAllowedGuns(batteryCount)}
+                            value={selectedGunCount}
+                            onChange={(e) => setSelectedGunCount(parseInt(e.target.value) || 1)}
+                            className="w-full px-4 py-3 bg-input-background border-2 border-border rounded-sm focus:outline-none focus:border-accent text-foreground"
+                          />
+                          <p className="text-xs text-muted-foreground mt-1">Max {calculateMaxAllowedGuns(batteryCount)} guns</p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={generateStructuredArtilleryHierarchy}
+                        className="px-6 py-3 bg-accent text-accent-foreground border-2 border-[#3D2817] rounded-sm hover:bg-accent/90 transition-all uppercase tracking-wide"
+                      >
+                        Generate Structured Artillery
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 className="text-sm uppercase tracking-wide flex items-center gap-2 mb-4">
+                        <div className="w-1 h-4 bg-accent"></div>
+                        Artillery Types & Count (Manual)
+                      </h3>
+
+                      <div className="space-y-4">
+                        {/* Self-Propelled Artillery */}
                     {secondaryBranch === "Self-Propelled Artillery" && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -5298,13 +4640,15 @@ export function AddNewTeam({
                     )}
                   </div>
 
-                  {(m109a5Count > 0 || sh15Count > 0 || m198Count > 0 || d30Count > 0 || a100Count > 0 || krl122Count > 0) && (
+                  {(m109a5Count > 0 || sh15Count > 0 || m198Count > 0 || d30Count > 0 || a100Count > 0 || krl122Count > 0) && !isStructuredArtilleryMode && (
                     <button
                       onClick={initializeArtillery}
                       className="mt-4 px-6 py-3 bg-accent text-accent-foreground border-2 border-[#3D2817] rounded-sm hover:bg-accent/90 transition-all uppercase tracking-wide"
                     >
                       Initialize Artillery Assignments
                     </button>
+                  )}
+                    </>
                   )}
 
                   {/* ARTILLERY CREW ASSIGNMENTS */}
